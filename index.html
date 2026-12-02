@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<!-- CSAT per Project faces page. Source of truth: ezedits-automations/delivery/csat-per-project/public-page/.
+     Published copy: the public repo telogisitcs-ctrl/ezedits-feedback (GitHub Pages).
+     Don't change without looping in the automation owner (Tamer). No secrets or client data live here. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>EZ Edits: how did we do?</title>
+<style>
+  :root { --red:#F44336; --ink:#111; --muted:#666; --bg:#fafafa; --card:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#f2f2f2; --muted:#b5b5b5; --bg:#141414; --card:#1f1f1f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); font-family:'Trebuchet MS', Helvetica, sans-serif; color:var(--ink); padding:0 16px; }
+  .card { max-width:460px; margin:32px auto; background:var(--card); border-radius:14px; padding:28px 24px; box-shadow:0 2px 12px rgba(0,0,0,.08); text-align:center; overflow:hidden; }
+  .bar { height:6px; background:var(--red); margin:-28px -24px 22px; }
+  img.logo { max-height:44px; margin-bottom:10px; }
+  h1 { font-size:20px; margin:6px 0 4px; }
+  p { color:var(--muted); font-size:14px; line-height:21px; margin:6px 0; }
+  .faces { display:flex; gap:10px; justify-content:center; margin:18px 0 8px; }
+  .face { width:84px; padding:10px 0 8px; border-radius:12px; border:2px solid transparent; cursor:pointer; font-family:inherit; }
+  .face span { display:block; font-size:34px; line-height:40px; }
+  .face small { font-size:12px; font-weight:600; }
+  .f1 { background:#FDECEA; } .f1.on { border-color:#F44336; } .f1 small { color:#C62828; }
+  .f2 { background:#FFF8E1; } .f2.on { border-color:#FFC107; } .f2 small { color:#8D6E00; }
+  .f3 { background:#E8F5E9; } .f3.on { border-color:#4CAF50; } .f3 small { color:#2E7D32; }
+  .faces.picked .face:not(.on) { opacity:.5; }
+  textarea { width:100%; min-height:110px; border:1px solid #ccc; border-radius:10px; padding:10px; font-family:inherit; font-size:14px; margin-top:12px; background:var(--card); color:var(--ink); }
+  button.send { margin-top:12px; background:var(--red); color:#fff; border:0; border-radius:6px; padding:10px 18px; font-family:inherit; font-weight:600; font-size:14px; cursor:pointer; }
+  button.send:disabled { opacity:.6; cursor:default; }
+  .msg { font-size:13px; color:var(--muted); min-height:18px; margin-top:10px; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="bar"></div>
+  <img class="logo" src="https://storage.googleapis.com/msgsndr/pWiS799509wz265M3b6g/media/69256180098a9b54513c95e5.png" alt="EZ Edits">
+  <h1 id="title">Saving your answer…</h1>
+  <p id="sub">One moment.</p>
+
+  <div class="faces" id="faces">
+    <button class="face f1" data-s="1"><span>😞</span><small>Not great</small></button>
+    <button class="face f2" data-s="2"><span>😐</span><small>Okay</small></button>
+    <button class="face f3" data-s="3"><span>😀</span><small>Great</small></button>
+  </div>
+
+  <div id="whyBox" class="hide">
+    <textarea id="why" maxlength="1500" placeholder="Optional: what made you pick this?"></textarea>
+    <button class="send" id="send">Send</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<script>
+  // The CSAT Apps Script web app (JSON endpoint). Not a secret.
+  var API = 'https://script.google.com/macros/s/AKfycbyxgw1DfNB89IvuX80x69vTY4nr05PZ5gKco2S8oRS9FXkHw8LaelOZEK-JGDb9_wnZ/exec';
+  var q = new URLSearchParams(location.search);
+  var R = (q.get('r') || '').replace(/[^a-f0-9]/gi, '').slice(0, 40);
+  var S = /^[123]$/.test(q.get('s') || '') ? q.get('s') : '';
+  var $ = function (id) { return document.getElementById(id); };
+  var faces = document.querySelectorAll('.face');
+
+  function call(params) {
+    params.r = R;
+    // credentials 'omit' = no Google cookies, so being signed in to several Google accounts can't break it.
+    return fetch(API + '?' + new URLSearchParams(params).toString(), { credentials: 'omit', redirect: 'follow' })
+      .then(function (res) { return res.json(); });
+  }
+  function mark(s) {
+    $('faces').classList.toggle('picked', !!s);
+    faces.forEach(function (f) { f.classList.toggle('on', f.getAttribute('data-s') === s); });
+  }
+  function fail(text) {
+    $('title').textContent = 'Something went wrong';
+    $('sub').textContent = 'Just reply to our email with 😞, 😐 or 😀 instead. Sorry about that!';
+    $('msg').textContent = text || '';
+  }
+  function save(s) {
+    mark(s);
+    $('title').textContent = 'Saving your answer…';
+    call({ api: 'score', s: s })
+      .then(function (res) {
+        if (!res || !res.ok) return fail(res && res.msg);
+        $('title').textContent = 'Thanks, got it!';
+        $('sub').textContent = 'Want to tell us why? It helps a lot (optional). You can also tap a different face.';
+        $('whyBox').classList.remove('hide');
+      })
+      .catch(function () { fail('Connection problem.'); });
+  }
+
+  faces.forEach(function (f) { f.addEventListener('click', function () { save(f.getAttribute('data-s')); }); });
+
+  $('send').addEventListener('click', function () {
+    var btn = this, text = $('why').value.trim();
+    if (!text) { $('msg').textContent = 'Type a few words first.'; return; }
+    btn.disabled = true;
+    $('msg').textContent = 'Sending…';
+    call({ api: 'why', t: text })
+      .then(function (res) {
+        if (!res || !res.ok) { btn.disabled = false; $('msg').textContent = (res && res.msg) || 'Please try again.'; return; }
+        $('whyBox').classList.add('hide');
+        $('title').textContent = 'Thank you!';
+        $('sub').textContent = 'Our team reads every answer. You can close this page.';
+        $('msg').textContent = '';
+      })
+      .catch(function () { btn.disabled = false; $('msg').textContent = 'Please try again.'; });
+  });
+
+  // The face is saved by this script, not by opening the link, so email link scanners don't count as votes.
+  if (R && S) save(S);
+  else if (!R) fail('This link is missing its survey code.');
+  else { mark(''); $('title').textContent = 'How was your experience?'; $('sub').textContent = 'Tap a face.'; }
+</script>
+</body>
+</html>
